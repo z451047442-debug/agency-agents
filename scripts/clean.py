@@ -21,6 +21,7 @@ INTEGRATION_TARGETS: list[tuple[str, str | None]] = [
     ("kimi", "subdirs"),
     ("codex/agents", "dir"),
     ("osaurus/agency-*", "dirs"),
+    ("dsh/agency-*", "dirs"),
     ("hermes", "dir_contents_except_readme"),
     ("oh-my-claudecode", "dir_contents_except_readme"),
 ]

@@ -1,5 +1,6 @@
 from .discovery import EXCLUDE_DIRS, REPO, discover_agents
 from .frontmatter import get_body, get_field, get_frontmatter_text, get_list_field
+from .slug import DSH_SKILL_NAME_RE, dsh_skill_name
 from .terminal import BOLD, CYAN, GREEN, MAGENTA, RED, RESET, YELLOW, supports_color
 from .validators import (
     CORE_SECTIONS,
@@ -82,6 +83,7 @@ __all__ = [
     "BOLD", "CYAN", "GREEN", "MAGENTA", "RED", "RESET", "YELLOW",
     "supports_color",
     "get_body", "get_field", "get_frontmatter_text", "get_list_field",
+    "DSH_SKILL_NAME_RE", "dsh_skill_name",
     "EXCLUDE_DIRS", "REPO", "discover_agents",
     "CORE_SECTIONS", "CRITICAL_RISK_CATEGORIES", "HIGH_RISK_CATEGORIES",
     "count_domain_signals", "count_substantive_sections",

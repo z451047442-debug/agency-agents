@@ -46,7 +46,8 @@
                 "openclaw-workspace",
                 "windsurf-rules",
                 "hermes-router-plugin",
-                "omc-plugin"
+                "omc-plugin",
+                "dsh-skill"
               ],
               "description": "Output file format / renderer contract."
             },

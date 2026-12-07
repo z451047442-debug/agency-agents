@@ -90,6 +90,7 @@ integrations/kimi/*
 !integrations/kimi/README.md
 integrations/codex/agents/*
 integrations/osaurus/agency-*/
+integrations/dsh/agency-*/
 integrations/hermes/agency-agents-router/
 integrations/oh-my-claudecode/*
 !integrations/oh-my-claudecode/README.md

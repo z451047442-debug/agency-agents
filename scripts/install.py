@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 from _shared import REPO
+from _shared.slug import DSH_SKILL_NAME_RE, dsh_skill_name
 
 INDEX_PATH = REPO / "AGENTS.json"
 TOOLS_PATH = REPO / "tools.json"
@@ -77,10 +78,42 @@ def get_tool_cfg(tool: str) -> dict[str, Any]:
     return cast(dict[str, Any], tools[tool])
 
 
+def _dsh_default_base() -> Path:
+    """DSH skill root derived from tools.json dest (no hard-coded second default).
+
+    dest.user[0] is ``.dsh/skills/{slug}/SKILL.md``; the base is everything up
+    to ``/{slug}/SKILL.md``. Keeping this derived (not literal) means the
+    tools.json contract stays the single source of truth.
+    """
+    cfg = get_tool_cfg("dsh")
+    tmpl = (cfg.get("dest", {}).get("user") or [""])[0]
+    marker = "{slug}"
+    idx = tmpl.rfind(marker)
+    base = tmpl[:idx].rstrip("/") if idx >= 0 else tmpl.rstrip("/")
+    return Path.home() / base
+
+
+def dsh_base() -> Path:
+    """Resolve the DSH skills root: ``$DSH_HOME/skills`` or the tools.json default.
+
+    DSH only honors ``DSH_HOME`` (empty/whitespace = unset). It reads no other
+    install-root variable, so we deliberately do not invent one — doing so would
+    let verify pass while DSH scans a different directory (a false positive).
+    """
+    env = os.environ.get("DSH_HOME", "")
+    if env.strip():
+        return Path(os.path.expanduser(env)) / "skills"
+    return _dsh_default_base()
+
+
 def resolve_dest(tool: str, scope: str) -> list[tuple[Path, str]]:
     """Return list of (base_dir, filename_template)."""
     cfg = get_tool_cfg(tool)
     home = Path.home()
+    # DSH derives its root from tools.json dest + optional $DSH_HOME; ignore the
+    # ``.dsh/skills`` prefix in the template because dsh_base() already carries it.
+    if tool == "dsh" and scope == "user":
+        return [(dsh_base(), "{slug}/SKILL.md")]
     results = []
     TEMPLATES = [
         "/{slug}.md", "/{slug}.toml", "/{slug}.yaml",
@@ -125,6 +158,13 @@ def _agent_slug(agent: dict[str, Any], tool_cfg: dict[str, Any]) -> str:
     base = agent.get("id", "") if slug_from == "source" else slugify(agent.get("name", ""))
     if not isinstance(base, str) or not _SLUG_RE.fullmatch(base):
         raise ValueError(f"invalid slug for agent {agent.get('id')!r}")
+    # DSH requires a strict kebab name that this repo's ids do not always meet
+    # (_solution-*). Normalize through the same function the converter uses, and
+    # fail closed if the result still cannot satisfy DSH's contract.
+    if tool_cfg.get("format") == "dsh-skill":
+        base = dsh_skill_name(base)
+        if not DSH_SKILL_NAME_RE.fullmatch(base):
+            raise ValueError(f"dsh slug for {agent.get('id')!r} is not a valid skill name")
     return f"{tool_cfg.get('slugPrefix') or ''}{base}"
 
 
@@ -362,6 +402,44 @@ def list_installed(tool: str, scope: str = "user") -> int:
     return count
 
 
+def _verify_dsh_skill(dest_dir: Path, name_tmpl: str, slug: str) -> list[str]:
+    """Return DSH-semantic errors for one installed skill (empty = good).
+
+    Checks more than file existence: the frontmatter ``name`` must equal the
+    directory basename and match DSH's kebab regex, ``description`` must be
+    non-empty, and the body must be non-empty. This is what U1a requires and
+    what the older "file exists" check could not detect.
+    """
+    from _shared.frontmatter import get_body, get_field, get_frontmatter_text
+
+    errors: list[str] = []
+    path = _safe_dest(dest_dir, name_tmpl, slug)
+    if not path.is_file():
+        return [f"missing {path.name}"]
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return [f"unreadable: {exc}"]
+    if not text.startswith("---"):
+        return ["missing frontmatter"]
+    fm = get_frontmatter_text(text)
+    name = get_field("name", fm)
+    desc = get_field("description", fm)
+    dir_name = path.parent.name
+    if not name:
+        errors.append("empty name")
+    elif name != dir_name:
+        errors.append(f"name {name!r} != directory {dir_name!r}")
+    elif not DSH_SKILL_NAME_RE.fullmatch(name):
+        errors.append(f"illegal skill name {name!r}")
+    if not desc:
+        errors.append("empty description")
+    body = get_body(text).lstrip("\n")
+    if not body.strip():
+        errors.append("empty body")
+    return errors
+
+
 def verify_install(tool: str, divisions: set[str] | None = None,
                    agent_id: str | None = None, scope: str = "user") -> bool:
     cfg = get_tool_cfg(tool)
@@ -389,6 +467,7 @@ def verify_install(tool: str, divisions: set[str] | None = None,
         return ok
 
     missing: list[str] = []
+    is_dsh = cfg.get("format") == "dsh-skill"
     for agent in agents:
         try:
             slug = _agent_slug(agent, cfg)
@@ -397,11 +476,18 @@ def verify_install(tool: str, divisions: set[str] | None = None,
             missing.append(str(agent.get("id")))
             continue
         for dest_dir, name_tmpl in dest_dirs:
+            if is_dsh:
+                errors = _verify_dsh_skill(dest_dir, name_tmpl, slug)
+                if errors:
+                    if len(missing) < 5:
+                        print(f"  {slug}: {', '.join(errors)}", file=sys.stderr)
+                    missing.append(str(agent.get("id")))
+                continue
             if not any(path.exists() for path in _owned_paths(dest_dir, name_tmpl, slug)):
                 missing.append(str(agent.get("id")))
                 break
     if missing:
-        print(f"  Missing: {len(missing)} agents")
+        print(f"  Missing/invalid: {len(missing)} agents")
         return False
     print(f"OK: {len(agents)} agents verified for {tool}")
     return True
@@ -447,6 +533,7 @@ def uninstall_tool(tool: str, agent_id: str | None,
         return removed
 
     removed_agents = 0
+    is_dsh = cfg.get("format") == "dsh-skill"
     for agent in agents:
         try:
             slug = _agent_slug(agent, cfg)
@@ -455,8 +542,24 @@ def uninstall_tool(tool: str, agent_id: str | None,
             return -1
         hit = False
         for dest_dir, name_tmpl in dest_dirs:
-            for path in sorted(set(_owned_paths(dest_dir, name_tmpl, slug)),
-                               key=lambda p: len(p.parts), reverse=True):
+            paths = _owned_paths(dest_dir, name_tmpl, slug)
+            if is_dsh:
+                # Delete only the SKILL.md we wrote, then rmdir the directory if
+                # it is now empty. Never rmtree: a DSH skill dir is a resource
+                # base where users may keep references/scripts of their own.
+                for path in paths:
+                    if path.name == "SKILL.md" and path.is_file():
+                        path.unlink()
+                        hit = True
+                    elif path.is_dir():
+                        try:
+                            path.rmdir()  # only succeeds when empty
+                            hit = True
+                        except OSError:
+                            print(f"WARNING: keeping non-empty skill dir {path}",
+                                  file=sys.stderr)
+                continue
+            for path in sorted(set(paths), key=lambda p: len(p.parts), reverse=True):
                 if path.is_symlink():
                     path.unlink()
                     hit = True

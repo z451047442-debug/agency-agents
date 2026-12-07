@@ -424,3 +424,71 @@ def test_remote_installer_accepts_solution_ids():
     spec.loader.exec_module(mod)
     assert mod.is_safe_agent_id("_solution-one")
     assert not mod.is_safe_agent_id("../evil")
+
+
+class TestDshInstaller:
+    """DSH: strict-kebab slugs, $DSH_HOME root, semantic verify, safe uninstall."""
+
+    _DSH_CFG = {
+        "kebab": "dsh",
+        "format": "dsh-skill",
+        "slugFrom": "source",
+        "slugPrefix": "agency-",
+        "installKind": "per-agent",
+        "scope": {"user": True},
+        "dest": {"user": [".dsh/skills/{slug}/SKILL.md"]},
+    }
+
+    def _skill_text(self, slug, desc="d", body="## Identity\nx\n"):
+        return f"---\nname: {slug}\ndescription: {desc}\n---\n{body}"
+
+    def test_agent_slug_normalizes_underscore_and_fails_closed(self, env):
+        mod, _repo = env
+        slug = mod._agent_slug({"_solution-x": 1, "id": "_solution-x"}, self._DSH_CFG)
+        assert slug == "agency-solution-x"
+        # A blank id cannot normalize -> ValueError (fail closed).
+        with pytest.raises(ValueError):
+            mod._agent_slug({"id": "___"}, self._DSH_CFG)
+
+    def test_dsh_base_prefers_dsh_home(self, env, monkeypatch):
+        mod, _repo = env
+        monkeypatch.setattr(mod, "get_tool_cfg", lambda _t: self._DSH_CFG)
+        monkeypatch.setattr(mod.Path, "home", classmethod(lambda cls: Path("/home/u")))
+        monkeypatch.delenv("DSH_HOME", raising=False)
+        assert mod.dsh_base() == Path("/home/u/.dsh/skills")
+        monkeypatch.setenv("DSH_HOME", "~/custom")
+        assert mod.dsh_base() == Path.home() / "custom" / "skills" or \
+            mod.dsh_base() == Path(mod.os.path.expanduser("~/custom")) / "skills"
+        monkeypatch.setenv("DSH_HOME", "   ")
+        assert mod.dsh_base() == Path("/home/u/.dsh/skills")
+
+    def test_verify_is_semantic_not_just_existence(self, env, monkeypatch, tmp_path):
+        mod, _repo = env
+        dest = tmp_path / "dshdest"
+        monkeypatch.setattr(mod, "get_tool_cfg", lambda _t: self._DSH_CFG)
+        monkeypatch.setattr(mod, "resolve_dest", lambda _t, _s: [(dest, "{slug}/SKILL.md")])
+        monkeypatch.setattr(mod, "_selected_agents", lambda d, a: [{"id": "one"}])
+        monkeypatch.setattr(mod, "dsh_base", lambda: dest)
+        d = dest / "agency-one"
+        d.mkdir(parents=True)
+        # Right name but broken content: name mismatch must FAIL.
+        (d / "SKILL.md").write_text("---\nname: WRONG\ndescription: d\n---\nbody\n", encoding="utf-8")
+        assert mod.verify_install("dsh", scope="user") is False
+        (d / "SKILL.md").write_text(self._skill_text("agency-one"), encoding="utf-8")
+        assert mod.verify_install("dsh", scope="user") is True
+
+    def test_uninstall_preserves_user_files(self, env, monkeypatch, tmp_path):
+        mod, _repo = env
+        dest = tmp_path / "skills"
+        monkeypatch.setattr(mod, "get_tool_cfg", lambda _t: self._DSH_CFG)
+        monkeypatch.setattr(mod, "resolve_dest", lambda _t, _s: [(dest, "{slug}/SKILL.md")])
+        monkeypatch.setattr(mod, "_selected_agents", lambda d, a: [{"id": "one"}])
+        d = dest / "agency-one"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(self._skill_text("agency-one"), encoding="utf-8")
+        (d / "my-notes.txt").write_text("mine", encoding="utf-8")
+        removed = mod.uninstall_tool("dsh", None, scope="user")
+        assert removed == 1
+        assert not (d / "SKILL.md").exists()          # our file gone
+        assert (d / "my-notes.txt").exists()           # user file kept
+        assert d.is_dir()                              # non-empty dir kept

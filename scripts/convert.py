@@ -36,6 +36,7 @@ from _shared import (
     get_list_field,
 )
 from _shared.discovery import discover_agents
+from _shared.slug import dsh_skill_name
 
 OUT = REPO / "integrations"
 ANTIGRAVITY_DATE = "2026-03-08"
@@ -151,6 +152,30 @@ def convert_osaurus(name, desc, body, agent_id, out_dir):
         "name": slug,
         "description": desc,
     }, body)
+
+
+# Divisions whose agents stay model-invocable under DSH (they appear in the
+# per-session skill catalog). Everything else is rendered with
+# disable-model-invocation: true so it is reachable only via /agency-<id>,
+# keeping the always-on catalog small (≈12–17k tokens vs ≈57–82k for all 1402).
+DSH_CORE_DIVISIONS = frozenset({
+    "engineering", "design", "product", "data-science",
+    "cybersecurity", "project-management", "quality", "testing",
+})
+
+
+def convert_dsh(name, desc, body, agent_id, out_dir, category):
+    """Render one agent as a DSH skill at ``agency-<norm>/SKILL.md``.
+
+    The skill name is the normalized agent id (not the Chinese display name),
+    because DSH rejects any non-kebab ``name`` and silently drops the skill.
+    Long-tail (non-core) divisions set ``disable-model-invocation: true``.
+    """
+    slug = f"agency-{dsh_skill_name(agent_id)}"
+    fields = {"name": slug, "description": desc}
+    if category not in DSH_CORE_DIVISIONS:
+        fields["disable-model-invocation"] = True
+    _write_frontmatter(out_dir / slug / "SKILL.md", fields, body)
 
 
 def _toml_escape(text):
@@ -473,6 +498,7 @@ CONVERTERS = {
     "kimi":         convert_kimi,
     "codex":        convert_codex,
     "osaurus":      convert_osaurus,
+    "dsh":          convert_dsh,
     "oh-my-claudecode": convert_oh_my_claudecode,
 }
 
@@ -526,7 +552,7 @@ def run_tool(tool, agents, out_dir, force=False):
         return len(buf)
 
     count = 0
-    for _category, file_path, fm_text, body in agents:
+    for category, file_path, fm_text, body in agents:
         name = get_field("name", fm_text)
         desc = get_field("description", fm_text)
         if not name or not desc:
@@ -534,7 +560,9 @@ def run_tool(tool, agents, out_dir, force=False):
         agent_id = file_path.stem
 
         d = out_dir / tool
-        if tool in ("openclaw", "qwen", "opencode"):
+        if tool == "dsh":
+            CONVERTERS[tool](name, desc, body, agent_id, d, category)
+        elif tool in ("openclaw", "qwen", "opencode"):
             CONVERTERS[tool](name, desc, body, agent_id, d, fm_text)
         else:
             CONVERTERS[tool](name, desc, body, agent_id, d)
@@ -550,6 +578,7 @@ def run_tool(tool, agents, out_dir, force=False):
 _PRIMARY_OUTPUT = {
     "antigravity": lambda agent_id, d: d / f"agency-{agent_id}" / "SKILL.md",
     "osaurus":     lambda agent_id, d: d / f"agency-{agent_id}" / "SKILL.md",
+    "dsh":         lambda agent_id, d: d / f"agency-{dsh_skill_name(agent_id)}" / "SKILL.md",
     "gemini-cli":  lambda agent_id, d: d / "agents" / f"{agent_id}.md",
     "opencode":    lambda agent_id, d: d / "agents" / f"{agent_id}.md",
     "cursor":      lambda agent_id, d: d / "rules" / f"{agent_id}.mdc",
@@ -621,6 +650,15 @@ def run_tool_incremental(tool, agents, out_dir):
     run a full (non-incremental) conversion periodically to clean up.
     Returns (written_count, skipped_count).
     """
+    if tool == "dsh":
+        # DSH layering (DSH_CORE_DIVISIONS) can change without touching source
+        # mtimes, so incremental freshness cannot detect it. Re-render the full
+        # set instead (fast: a string write per agent) to guarantee no stale
+        # disable-model-invocation flags survive. force=True because run_tool
+        # otherwise refuses to clean a non-default --out dir.
+        written = run_tool(tool, agents, out_dir, force=True)
+        return written, 0
+
     if tool in ("hermes", "oh-my-claudecode"):
         if _aggregate_fresh(agents, tool, out_dir):
             return 0, len(agents)
@@ -645,7 +683,7 @@ def run_tool_incremental(tool, agents, out_dir):
         return len(buf), 0
 
     written = skipped = 0
-    for _category, file_path, fm_text, body in agents:
+    for category, file_path, fm_text, body in agents:
         name = get_field("name", fm_text)
         desc = get_field("description", fm_text)
         if not name or not desc:
@@ -655,7 +693,9 @@ def run_tool_incremental(tool, agents, out_dir):
             skipped += 1
             continue
         d = out_dir / tool
-        if tool in ("openclaw", "qwen", "opencode"):
+        if tool == "dsh":
+            CONVERTERS[tool](name, desc, body, agent_id, d, category)
+        elif tool in ("openclaw", "qwen", "opencode"):
             CONVERTERS[tool](name, desc, body, agent_id, d, fm_text)
         else:
             CONVERTERS[tool](name, desc, body, agent_id, d)
@@ -679,6 +719,7 @@ def main():
   kimi         — Kimi Code CLI agent files (~/.config/kimi/agents/)
   codex        — Codex custom agent TOML files (~/.codex/agents/*.toml)
   osaurus      — Osaurus skill files (~/.osaurus/skills/<name>/SKILL.md)
+  dsh          — DeepSeek Harness skills (~/.dsh/skills/<name>/SKILL.md, or $DSH_HOME/skills)
   hermes       — Hermes lazy-router plugin (one plugin + on-disk agent index)
   all          — All tools (default)""",
     )

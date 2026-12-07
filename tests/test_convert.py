@@ -323,7 +323,45 @@ class TestConvertOsaurus:
         assert "description: A test agent for unit testing" in content
 
 
-class TestConvertQwen:
+class TestConvertDsh:
+    def test_creates_skill_file_core_division(self, tmp_path):
+        out_dir = tmp_path / "dsh"
+        convert.convert_dsh(
+            AGENT_NAME, AGENT_DESC, AGENT_BODY, "test-agent", out_dir, "engineering"
+        )
+        skill_file = out_dir / "agency-test-agent" / "SKILL.md"
+        assert skill_file.exists()
+        content = skill_file.read_text(encoding="utf-8")
+        assert "name: agency-test-agent" in content
+        assert "description: A test agent for unit testing" in content
+        # Core divisions stay model-invocable (no disable flag).
+        assert "disable-model-invocation" not in content
+
+    def test_long_tail_sets_disable_model_invocation(self, tmp_path):
+        out_dir = tmp_path / "dsh"
+        convert.convert_dsh(
+            AGENT_NAME, AGENT_DESC, AGENT_BODY, "test-agent", out_dir, "healthcare"
+        )
+        content = (out_dir / "agency-test-agent" / "SKILL.md").read_text(encoding="utf-8")
+        assert "disable-model-invocation: true" in content
+
+    def test_normalizes_underscore_leading_id(self, tmp_path):
+        out_dir = tmp_path / "dsh"
+        convert.convert_dsh(
+            "Comp", "desc", AGENT_BODY, "_solution-compliance-audit", out_dir, "specialized"
+        )
+        skill_file = out_dir / "agency-solution-compliance-audit" / "SKILL.md"
+        assert skill_file.exists()
+        assert "name: agency-solution-compliance-audit" in skill_file.read_text(encoding="utf-8")
+        # No stray agency-_ directory.
+        assert not (out_dir / "agency-_solution-compliance-audit").exists()
+
+    def test_primary_output_and_converters_registered(self):
+        assert "dsh" in convert.CONVERTERS
+        assert "dsh" in convert.ALL_TOOLS
+        assert "dsh" in convert._PRIMARY_OUTPUT
+        path = convert._PRIMARY_OUTPUT["dsh"]("_solution-reality-checker", Path("/x/dsh"))
+        assert path == Path("/x/dsh") / "agency-solution-reality-checker" / "SKILL.md"
     def test_creates_agent_file_without_tools(self, tmp_path):
         out_dir = tmp_path / "qwen"
         convert_qwen(AGENT_NAME, AGENT_DESC, AGENT_BODY, "test-agent", out_dir, "")
@@ -1054,6 +1092,20 @@ class TestIncremental:
         assert skipped == 0
         out = tmp_path / "integrations" / "cursor" / "rules" / "engineering-test-agent.mdc"
         assert out.exists()
+
+    def test_dsh_always_full_rebuild(self, tmp_path, monkeypatch):
+        # DSH re-renders the whole set even incrementally (layering can change
+        # without mtime changes), returning (written, 0).
+        self._setup(tmp_path, monkeypatch)
+        agents = _discover_agents_with_fm()
+        out_dir = tmp_path / "integrations"
+        w1, s1 = convert.run_tool_incremental("dsh", agents, out_dir)
+        assert (w1, s1) == (1, 0)
+        out = out_dir / "dsh" / "agency-engineering-test-agent" / "SKILL.md"
+        assert out.exists()
+        # Second call — still a full rebuild, not skipped.
+        w2, s2 = convert.run_tool_incremental("dsh", agents, out_dir)
+        assert (w2, s2) == (1, 0)
 
     def test_second_run_skips_fresh(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)

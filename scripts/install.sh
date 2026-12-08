@@ -27,6 +27,7 @@
 #   codex        -- Copy custom agent TOML files to ~/.codex/agents/
 #   osaurus      -- Copy skills to ~/.osaurus/skills/
 #   hermes       -- Copy lazy-router plugin to ~/.hermes/plugins/ and enable it
+#   dsh          -- Copy skills to ~/.dsh/skills/ (or $DSH_HOME/skills)
 #   all          -- Install for all detected tools (default)
 #
 # Selection (compose freely; empty = everything):
@@ -86,6 +87,7 @@ set -euo pipefail
 . "$_AGENCY_INSTALL_LIB_DIR/install-codex.sh"
 . "$_AGENCY_INSTALL_LIB_DIR/install-osaurus.sh"
 . "$_AGENCY_INSTALL_LIB_DIR/install-hermes.sh"
+. "$_AGENCY_INSTALL_LIB_DIR/install-dsh.sh"
 . "$_AGENCY_INSTALL_LIB_DIR/install-oh-my-claudecode.sh"
 
 # ---------------------------------------------------------------------------

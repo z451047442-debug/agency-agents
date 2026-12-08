@@ -95,7 +95,7 @@ INTEGRATIONS="$REPO_ROOT/integrations"
 # shellcheck source=../_archive/lib.sh
 . "$SCRIPT_DIR/_archive/lib.sh"
 
-ALL_TOOLS=(claude-code copilot antigravity gemini-cli opencode openclaw cursor aider windsurf qwen kimi codex osaurus hermes oh-my-claudecode)
+ALL_TOOLS=(claude-code copilot antigravity gemini-cli opencode openclaw cursor aider windsurf qwen kimi codex osaurus hermes oh-my-claudecode dsh)
 
 # Auto-discover all agent category directories (shared logic -- see _discover_dirs.sh)
 source "$SCRIPT_DIR/_discover_dirs.sh"
@@ -128,6 +128,7 @@ AGENTS_FILE=""           # --agents-file
 DRY_RUN=false            # --dry-run
 SELECTION_ACTIVE=false   # true once any agent-level filter is applied
 _ALLOWED_SLUGS=""        # newline-delimited cache of allowed slugs
+_ALLOWED_SLUGS_DSH=""    # normalized (kebab) copy of _ALLOWED_SLUGS for DSH
 
 # division_files <division> -- agent file paths (frontmatter only) in a division.
 division_files() {
@@ -169,6 +170,17 @@ build_selection() {
     done < "$AGENTS_FILE"
   fi
   _ALLOWED_SLUGS="$(printf '%s' "$slugs" | sort -u | sed '/^$/d')"
+  # DSH matches against normalized (kebab) ids, not raw ids.
+  _ALLOWED_SLUGS_DSH="$(printf '%s' "$_ALLOWED_SLUGS" | tr '[:upper:]' '[:lower:]' \
+    | sed -E 's/[^a-z0-9]+/-/g; s/-{2,}/-/g; s/^-+//; s/-+$//' | sed '/^$/d' | sort -u)"
+}
+
+# slug_allowed_dsh <dir-or-name> -- DSH install filter under an active selection.
+# Directory basenames are "agency-<norm>"; selection ids are normalized too.
+slug_allowed_dsh() {
+  $SELECTION_ACTIVE || return 0
+  local s="${1#agency-}"
+  [[ $'\n'"$_ALLOWED_SLUGS_DSH"$'\n' == *$'\n'"$s"$'\n'* ]]
 }
 
 # slug_allowed <slug> -- true if installable under the active selection
@@ -252,6 +264,7 @@ resolve_dest() {
     codex)       var="CODEX_AGENTS_DIR" ;;
     osaurus)     var="OSAURUS_SKILLS_DIR" ;;
     hermes)      var="HERMES_PLUGIN_DIR" ;;
+    dsh)         var="DSH_SKILLS_DIR" ;;
   esac
   if [[ -n "$var" && -n "${!var:-}" ]]; then printf '%s' "${!var}"; else printf '%s' "$def"; fi
 }
@@ -265,12 +278,25 @@ resolve_tool_path() {
     aider) bin="aider" ;; windsurf) bin="windsurf" ;; qwen) bin="qwen" ;;
     kimi) bin="kimi" ;; codex) bin="codex" ;; antigravity) bin="" ;;
     osaurus) bin="osaurus" ;; hermes) bin="hermes" ;;
+    dsh) bin="dsh" ;;
   esac
   [[ -n "$bin" ]] && command -v "$bin" 2>/dev/null
 }
 
 # hermes_home_dir -- home directory for Hermes configuration.
 hermes_home_dir() { echo "${HERMES_HOME:-${HOME}/.hermes}"; }
+
+# dsh_dir -- DSH skill root: explicit override > $DSH_HOME/skills > ~/.dsh/skills.
+# Empty/whitespace DSH_HOME counts as unset; a leading ~ is expanded (DSH honors
+# only DSH_HOME, so we never invent an extra root variable).
+dsh_dir() {
+  if [[ -n "$OVERRIDE_PATH" ]]; then printf '%s' "$OVERRIDE_PATH"; return; fi
+  local home="${DSH_HOME:-}"
+  home="${home#"${home%%[![:space:]]*}"}"; home="${home%"${home##*[![:space:]]}"}"
+  if [[ -z "$home" ]]; then printf '%s' "${HOME}/.dsh/skills"; return; fi
+  if [[ "$home" == "~" ]]; then home="$HOME"; elif [[ "$home" == "~/"* || "$home" == "~\\"* ]]; then home="$HOME/${home:2}"; fi
+  printf '%s' "${home%/}/skills"
+}
 
 # ensure_converted <tool> -- auto-run convert.sh if a converted tool's output
 # is missing (absorbs #426). No-op for source tools and when --no-convert.
@@ -345,6 +371,7 @@ detect_kimi()         { command -v kimi >/dev/null 2>&1; }
 detect_codex()        { command -v codex >/dev/null 2>&1 || [[ -d "${HOME}/.codex" ]]; }
 detect_osaurus()      { command -v osaurus >/dev/null 2>&1 || [[ -d "${HOME}/.osaurus" ]]; }
 detect_hermes()       { command -v hermes >/dev/null 2>&1 || [[ -d "${HERMES_HOME:-${HOME}/.hermes}" ]]; }
+detect_dsh()          { command -v dsh >/dev/null 2>&1 || [[ -d "${DSH_HOME:-${HOME}/.dsh}" ]]; }
 
 is_detected() {
   case "$1" in
@@ -362,6 +389,7 @@ is_detected() {
     codex)       detect_codex       ;;
     osaurus)     detect_osaurus     ;;
     hermes)      detect_hermes      ;;
+    dsh)         detect_dsh         ;;
     *)           return 1 ;;
   esac
 }
@@ -383,6 +411,7 @@ tool_label() {
     codex)       printf "%-14s  %s" "Codex"        "(~/.codex/agents)"       ;;
     osaurus)     printf "%-14s  %s" "Osaurus"      "(~/.osaurus/skills)"     ;;
     hermes)      printf "%-14s  %s" "Hermes"       "(~/.hermes/plugins)"     ;;
+    dsh)         printf "%-14s  %s" "DeepSeek Harness" "(~/.dsh/skills)"     ;;
     oh-my-claudecode) printf "%-14s  %s" "OMC"     "(~/.claude)"             ;;
   esac
 }
@@ -393,7 +422,7 @@ tool_simple_name() {
     gemini-cli) echo "Gemini CLI";; opencode) echo "OpenCode";; openclaw) echo "OpenClaw";;
     cursor) echo "Cursor";; aider) echo "Aider";; windsurf) echo "Windsurf";;
     qwen) echo "Qwen Code";; kimi) echo "Kimi Code";; codex) echo "Codex";; osaurus) echo "Osaurus";;
-    hermes) echo "Hermes";; *) echo "$1";;
+    hermes) echo "Hermes";; dsh) echo "DeepSeek Harness";; *) echo "$1";;
   esac
 }
 
@@ -662,6 +691,108 @@ expected_agent_slugs() {
     | sed -E 's/.*"([^"]*)"$/\1/' | sort -u || true
 }
 
+# dsh_norm <id> -- mirror Python _shared.slug.dsh_skill_name for DSH kebab names.
+dsh_norm() {
+  local s; s="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  s="$(printf '%s' "$s" | sed -E 's/[^a-z0-9]+/-/g; s/-{2,}/-/g; s/^-+//; s/-+$//')"
+  printf '%s' "$s"
+}
+
+# expected_dsh_slugs -- normalized agent ids (source: AGENTS.json), the DSH
+# ownership allow-list. Mirrors uninstall_scoped's principle: never derive the
+# allow-list from generated files (they can be cleaned independently).
+# One pipeline (no per-id forks): Git Bash fork cost makes 1402 dsh_norm calls
+# take minutes; tr+sed handle the whole list in one pass.
+expected_dsh_slugs() {
+  expected_agent_slugs \
+    | tr '[:upper:]' '[:lower:]' \
+    | sed -E 's/[^a-z0-9]+/-/g; s/-{2,}/-/g; s/^-+//; s/-+$//' \
+    | sed '/^$/d' | sort -u
+}
+
+# owned_count_dsh <dest> -- count agency-<norm>/SKILL.md present.
+owned_count_dsh() {
+  local dest="$1" n=0 slug raw
+  [[ -d "$dest" ]] || { echo 0; return; }
+  raw="$(expected_dsh_slugs)"
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ -f "$dest/agency-$slug/SKILL.md" ]] && incr n
+  done <<< "$raw"
+  echo "$n"
+}
+
+# verify_dsh <dest> -- semantic verification (name==dir, kebab, description,
+# body) delegated to Python so it matches install.py exactly. Uses a resolved
+# interpreter (PYBIN), never a hard-coded python3.
+verify_dsh() {
+  local dest="$1"
+  [[ -d "$dest" ]] || { err "dsh: $dest missing"; return 1; }
+  local py="${PYTHON:-}"
+  if [[ -z "$py" ]]; then
+    local c; for c in python3 python; do command -v "$c" >/dev/null 2>&1 && { py="$c"; break; }; done
+  fi
+  if [[ -z "$py" ]]; then err "dsh: no Python interpreter (set PYTHON) for semantic verify"; return 1; fi
+  "$py" - "$dest" "$SCRIPT_DIR" "$REPO_ROOT/AGENTS.json" <<'PYEOF'
+import re, sys, json, pathlib
+sys.path.insert(0, sys.argv[2])
+from _shared.frontmatter import get_field, get_frontmatter_text, get_body
+from _shared.slug import DSH_SKILL_NAME_RE, dsh_skill_name
+dest = pathlib.Path(sys.argv[1])
+d = json.load(open(sys.argv[3], encoding="utf-8"))
+agents = d["agents"] if isinstance(d, dict) else d
+expected = [f"agency-{dsh_skill_name(a['id'])}" for a in agents]
+bad = []
+dirs = {p.name for p in dest.iterdir() if p.is_dir()} if dest.is_dir() else set()
+for slug in expected:
+    f = dest / slug / "SKILL.md"
+    if not f.is_file():
+        bad.append(f"{slug}: missing SKILL.md"); continue
+    text = f.read_text("utf-8")
+    if not text.startswith("---"):
+        bad.append(f"{slug}: no frontmatter"); continue
+    fm = get_frontmatter_text(text)
+    nm = get_field("name", fm); ds = get_field("description", fm)
+    if nm != slug: bad.append(f"{slug}: name {nm!r} != dir")
+    elif not DSH_SKILL_NAME_RE.fullmatch(nm): bad.append(f"{slug}: illegal name")
+    if not ds: bad.append(f"{slug}: empty description")
+    if not get_body(text).strip(): bad.append(f"{slug}: empty body")
+for b in bad[:10]: print(f"  {b}", file=sys.stderr)
+print(f"  dsh: {len(expected)-len(bad)}/{len(expected)} skills semantic-OK", file=sys.stderr)
+sys.exit(1 if bad else 0)
+PYEOF
+}
+
+# uninstall_dsh -- remove only SKILL.md we wrote, then rmdir empty dirs.
+# Never rmtree (a DSH skill dir is a user resource base).
+uninstall_dsh() {
+  local dest; dest="$(dsh_dir)"
+  [[ -d "$dest" ]] || { info "dsh: nothing to uninstall"; return 0; }
+  local count=0 slug s slugs
+  if [[ -n "$single_agent" ]]; then
+    s="$(dsh_norm "${single_agent#agency-}")"
+    if ! expected_dsh_slugs | grep -qxF "$s"; then
+      info "dsh: agent '$single_agent' not installed"; return 0
+    fi
+    slugs="$s"
+  elif $SELECTION_ACTIVE; then
+    slugs="$(comm -12 \
+      <(printf '%s\n' "$_ALLOWED_SLUGS_DSH" | sort -u) \
+      <(printf '%s' "$(expected_dsh_slugs)" | sort -u))"
+  else
+    slugs="$(expected_dsh_slugs)"
+  fi
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    local dir="$dest/agency-$slug"
+    if [[ -f "$dir/SKILL.md" ]]; then rm -f "$dir/SKILL.md"; incr count; fi
+    if [[ -d "$dir" ]] && ! rmdir "$dir" 2>/dev/null; then
+      warn "dsh: keeping non-empty skill dir $dir"
+    fi
+  done <<< "$slugs"
+  ok "dsh: removed $count entries from $dest"
+}
+
 # uninstall_scoped <label> <dest> <prefix> <suffix>
 # suffix: .md/.toml/.yaml/.mdc or "dir". Deletes only exact owned paths.
 uninstall_scoped() {
@@ -756,6 +887,7 @@ uninstall_tool() {
     codex)       uninstall_scoped "Codex" "$(resolve_dest codex "${HOME}/.codex/agents")" "" ".toml" ;;
     osaurus)     uninstall_scoped "Osaurus" "$(resolve_dest osaurus "${HOME}/.osaurus/skills")" "agency-" "dir" ;;
     hermes)      uninstall_plugin "Hermes" "$(resolve_dest hermes "$(hermes_home_dir)/plugins/agency-agents-router")" ;;
+    dsh)         uninstall_dsh ;;
     oh-my-claudecode) info "oh-my-claudecode: plugin type; remove ~/.claude/skills/nexus-* manually if desired" ;;
     *)           err "Unknown tool: $tool"; return 1 ;;
   esac
@@ -783,6 +915,7 @@ tool_install_target() {
     codex)       printf 'per-agent|%s||.toml' "$(resolve_dest codex "${HOME}/.codex/agents")" ;;
     osaurus)     printf 'per-agent|%s|agency-|dir' "$(resolve_dest osaurus "${HOME}/.osaurus/skills")" ;;
     hermes)      printf 'plugin|%s||' "$(resolve_dest hermes "$(hermes_home_dir)/plugins/agency-agents-router")" ;;
+    dsh)         printf 'dsh|%s|agency-|dir' "$(dsh_dir)" ;;
     oh-my-claudecode) printf 'plugin|%s||' "${HOME}/.claude" ;;
     *) return 1 ;;
   esac
@@ -827,6 +960,12 @@ list_installed() {
         echo "  ${C_CYAN}${label}${C_RESET}: plugin present"
         incr found
       fi
+    elif [[ "$kind" == "dsh" ]]; then
+      count="$(owned_count_dsh "$dest")"
+      if (( count > 0 )); then
+        echo "  ${C_CYAN}${label}${C_RESET}: ${count} skills in ${dest}"
+        found=$((found + count))
+      fi
     else
       count="$(owned_count "$dest" "$prefix" "$suffix")"
       if [[ "$t" == "copilot" ]]; then
@@ -863,6 +1002,9 @@ verify_install() {
         else warn "${label}: plugin missing"; incr fail_count; fi
       elif [[ -d "$dest" ]]; then ok "${label}: plugin present"; incr ok_count
       else warn "${label}: plugin missing"; incr fail_count; fi
+    elif [[ "$kind" == "dsh" ]]; then
+      if verify_dsh "$dest" >/dev/null; then ok "${label}: skills semantic-OK"; incr ok_count
+      else warn "${label}: semantic verification failed"; incr fail_count; fi
     else
       count="$(owned_count "$dest" "$prefix" "$suffix")"
       if [[ "$t" == "copilot" ]]; then
@@ -948,6 +1090,7 @@ install_tool() {
     codex)       install_codex       ;;
     osaurus)     install_osaurus     ;;
     hermes)      install_hermes      ;;
+    dsh)         install_dsh         ;;
     oh-my-claudecode) install_oh_my_claudecode ;;
   esac
 }

@@ -14,7 +14,7 @@
 # For tool descriptions see: python scripts/convert.py --help
 # For the canonical tool set see: tools.json (repo root)
 #
-# valid_tools=(antigravity gemini-cli opencode cursor aider windsurf openclaw qwen kimi codex osaurus hermes all)
+# valid_tools=(antigravity gemini-cli opencode cursor aider windsurf openclaw qwen kimi codex osaurus dsh hermes all)
 # ^^ keep this comment line for scripts/check-tools.sh grep compatibility
 
 set -euo pipefail

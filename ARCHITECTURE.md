@@ -1,8 +1,8 @@
 # The Agency — System Architecture v2.2.6
 
-**1,402 AI Agent Personality Definitions · 62 Categories · 34 Tooling Scripts · 1,539 Tests · OMC Smart Plugin**
+**1,402 AI Agent Personality Definitions · 62 Categories · 34 Tooling Scripts · 1,548 Tests · OMC Smart Plugin**
 
-Generated: 2026-10-30 11:00 UTC
+Generated: 2026-12-08 22:19 UTC
 
 ---
 
@@ -20,12 +20,12 @@ Generated: 2026-10-30 11:00 UTC
 
 ---
 
-## Layer 1: Test Suite (47 modules, 1,539 tests)
+## Layer 1: Test Suite (47 modules, 1,548 tests)
 
 | Module (tests) | Module (tests) |
 |----------------|----------------|
 | test_score_agents.py (123) | test_suggest_nexus_roles.py (25) |
-| test_convert.py (97) | test_audit_security.py (24) |
+| test_convert.py (102) | test_audit_security.py (24) |
 | test_agent_lifecycle.py (80) | test_expand_thin_agents.py (21) |
 | test_nexus_orchestrator.py (79) | test_nexus_coverage.py (21) |
 | test_lint_agents.py (78) | test_batch_version.py (20) |
@@ -42,10 +42,10 @@ Generated: 2026-10-30 11:00 UTC
 | test_feedback.py (37) | test_install_remote.py (11) |
 | test_check_agent_originality.py (35) | test_quality_pipeline.py (10) |
 | test_shared.py (35) | test_batch_nexus_roles_gap.py (7) |
-| test_add_comm_section.py (29) | test_integration_pipeline.py (7) |
-| test_build_architecture.py (28) | test_build_agent_browser.py (4) |
-| test_clean.py (27) | test_fix_crlf.py (4) |
-| test_install.py (27) | test_agency_cli.py (2) |
+| test_install.py (31) | test_integration_pipeline.py (7) |
+| test_add_comm_section.py (29) | test_build_agent_browser.py (4) |
+| test_build_architecture.py (28) | test_fix_crlf.py (4) |
+| test_clean.py (27) | test_agency_cli.py (2) |
 | test_rebalance_nexus_phases.py (26) | test_telemetry.py (1) |
 | test_shard_index.py (26) |  |
 
@@ -53,7 +53,7 @@ Generated: 2026-10-30 11:00 UTC
 
 ## Layer 2: Shared Library (scripts/_shared/)
 
-**27 public API symbols** across 4 modules
+**29 public API symbols** across 4 modules
 
 **discovery.py** — Agent file discovery engine
 - Exports: `REPO, EXCLUDE_DIRS, discover_agents()`
@@ -65,7 +65,7 @@ Generated: 2026-10-30 11:00 UTC
 - Exports: `BOLD, CYAN, GREEN, RED, RESET, YELLOW, supports_color()`
 
 **__init__.py** — Module entry point and dynamic loader
-- Exports: `Re-exports all 27 symbols`
+- Exports: `Re-exports all 29 symbols`
 
 **41 consumers**: add-comm-section · agent-lifecycle · analyze-deps-auto · analyze-deps · audit-security · batch-add-metadata · batch-nexus-roles · build-agent-browser · build-architecture · build-hermes-plugin · check-agent-originality · contribute · convert · expand-agent · expand-thin-agents · export-omc-agents · extract-patterns · fix-filename-prefixes · generate-index · generate-nexus-skills · generate-omc-hooks · generate-omc-model-routing · generate-omc-team-config · check-i18n · localize-agents · install · lint-agents · match-nexus-agents · nexus-coverage · nexus-orchestrator · quality-report · rebalance-nexus-phases · scan-boilerplate · score-agents · engine · report · signals · v7 · search-agents · suggest-nexus-roles · validate-index
 
@@ -234,7 +234,7 @@ depends_on:                   # optional (agent IDs this agent needs)
 
 ---
 
-## Layer 5: Integration Targets (10 tools)
+## Layer 5: Integration Targets (11 tools)
 
 | Tool | Format | Converter |
 |------|--------|-----------|
@@ -248,6 +248,7 @@ depends_on:                   # optional (agent IDs this agent needs)
 | OpenClaw | .md | convert_openclaw() |
 | Qwen | .md | convert_qwen() |
 | Osaurus | .md | convert_osaurus() |
+| DeepSeek Harness | SKILL.md | convert_dsh() |
 
 ---
 
@@ -329,10 +330,10 @@ Resources: `docs/nexus-strategy.md` | `docs/nexus-cycle.md` | `docs/playbooks/` 
 | Coverage threshold | 90% |
 | Agent files | 1,402 |
 | Tool scripts | 34 (.py) + 18 (.sh) |
-| Tests | 1,539 across 47 modules |
+| Tests | 1,548 across 47 modules |
 | CI workflows | 7 |
-| Integration targets | 10 |
+| Integration targets | 11 |
 | OMC plugin artifacts | 4 |
 | NEXUS phases | 7 |
 
-Generated: 2026-10-30 11:00 UTC
+Generated: 2026-12-08 22:19 UTC

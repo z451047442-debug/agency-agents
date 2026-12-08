@@ -52,7 +52,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#1a1a2e;c
 
 <div class="header">
   <h1>THE AGENCY — 系统架构图 v2.2.6</h1>
-  <p>1,402 AI Agent 角色定义库 | 62 行业分类 | 34 工具脚本 | 1,539 测试 | 10 集成目标 | OMC 智能插件 | Python &gt;=3.10</p>
+  <p>1,402 AI Agent 角色定义库 | 62 行业分类 | 34 工具脚本 | 1,548 测试 | 11 集成目标 | OMC 智能插件 | Python &gt;=3.10</p>
 </div>
 <div class="container">
 
@@ -74,18 +74,18 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#1a1a2e;c
 <div class="arr">&#8595;</div>
 
 <div class="layer l1">
-  <div class="layer-h">第 1 层: 测试套件 (47 个模块 · 1,539 个测试用例)</div>
+  <div class="layer-h">第 1 层: 测试套件 (47 个模块 · 1,548 个测试用例)</div>
   <div class="layer-b">
     <div class="grid">
       <div class="card tc"><div class="nm">score agents</div><div class="ct">123</div></div>
-<div class="card tc"><div class="nm">convert</div><div class="ct">97</div></div>
+<div class="card tc"><div class="nm">convert</div><div class="ct">102</div></div>
 <div class="card tc"><div class="nm">agent lifecycle</div><div class="ct">80</div></div>
 <div class="card tc"><div class="nm">nexus orchestrator</div><div class="ct">79</div></div>
 <div class="card tc"><div class="nm">lint agents</div><div class="ct">78</div></div>
 <div class="card tc"><div class="nm">analyze deps</div><div class="ct">73</div></div>
 <div class="card tc"><div class="nm">omc scripts</div><div class="ct">69</div></div>
 <div class="card tc"><div class="nm">quality report</div><div class="ct">53</div></div>
-<div class="card tc"><div class="nm">+ 39 modules</div><div class="ct">887</div></div>
+<div class="card tc"><div class="nm">+ 39 modules</div><div class="ct">891</div></div>
     </div>
     <div class="st">每个工具脚本都有对应测试 | 全部通过</div>
   </div>
@@ -93,13 +93,13 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#1a1a2e;c
 <div class="arr">&#8595;</div>
 
 <div class="layer l2">
-  <div class="layer-h">第 2 层: 共享库 (scripts/_shared/) — 27 个公开 API · 41 个调用方</div>
+  <div class="layer-h">第 2 层: 共享库 (scripts/_shared/) — 29 个公开 API · 41 个调用方</div>
   <div class="layer-b">
     <div class="grid">
       <div class="card sh"><div class="mt" style="color:#0891b2">discovery.py — Agent file discovery engine</div><div class="md">REPO, EXCLUDE_DIRS, discover_agents()</div></div>
 <div class="card sh"><div class="mt" style="color:#7c3aed">frontmatter.py — YAML frontmatter parsing utilities</div><div class="md">get_body(), get_field(), get_frontmatter_text(), get_list_field()</div></div>
 <div class="card sh"><div class="mt" style="color:#d97706">terminal.py — ANSI terminal color constants + TTY detection</div><div class="md">BOLD, CYAN, GREEN, RED, RESET, YELLOW, supports_color()</div></div>
-<div class="card sh"><div class="mt" style="color:#059669">__init__.py — Module entry point and dynamic loader</div><div class="md">Re-exports all 27 symbols</div></div>
+<div class="card sh"><div class="mt" style="color:#059669">__init__.py — Module entry point and dynamic loader</div><div class="md">Re-exports all 29 symbols</div></div>
     </div>
     <div class="st" style="margin-top:12px">调用方: add-comm-section | agent-lifecycle | analyze-deps-auto | analyze-deps | audit-security | batch-add-metadata | batch-nexus-roles | build-agent-browser | build-architecture | build-hermes-plugin | check-agent-originality | contribute | convert | expand-agent | expand-thin-agents | export-omc-agents | extract-patterns | fix-filename-prefixes | generate-index | generate-nexus-skills | generate-omc-hooks | generate-omc-model-routing | generate-omc-team-config | check-i18n | localize-agents | install | lint-agents | match-nexus-agents | nexus-coverage | nexus-orchestrator | quality-report | rebalance-nexus-phases | scan-boilerplate | score-agents | engine | report | signals | v7 | search-agents | suggest-nexus-roles | validate-index</div>
   </div>
@@ -142,7 +142,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#1a1a2e;c
 <div class="arr">&#8595;</div>
 
 <div class="layer l5">
-  <div class="layer-h">第 5 层: 集成目标 (10 种 AI 编程工具, 通过 convert.py 转换)</div>
+  <div class="layer-h">第 5 层: 集成目标 (11 种 AI 编程工具, 通过 convert.py 转换)</div>
   <div class="layer-b">
     <div class="grid">
       <div class="card" style="border-top:3px solid #7c3aed"><div class="t">Claude Code</div><div class="d">.md<br>direct (no conversion)</div></div>
@@ -155,6 +155,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#1a1a2e;c
 <div class="card" style="border-top:3px solid #7c3aed"><div class="t">OpenClaw</div><div class="d">.md<br>convert_openclaw()</div></div>
 <div class="card" style="border-top:3px solid #7c3aed"><div class="t">Qwen</div><div class="d">.md<br>convert_qwen()</div></div>
 <div class="card" style="border-top:3px solid #7c3aed"><div class="t">Osaurus</div><div class="d">.md<br>convert_osaurus()</div></div>
+<div class="card" style="border-top:3px solid #7c3aed"><div class="t">DeepSeek Harness</div><div class="d">SKILL.md<br>convert_dsh()</div></div>
     </div>
     <div class="st">Claude Code 是唯一无需转换的目标 — 直接读取原始 .md 文件</div>
   </div>
@@ -203,8 +204,8 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#1a1a2e;c
 
 </div>
 <div class="footer">
-  Agent: 1,402 | 分类: 62 | 脚本: 34 (.py) + 18 (.sh) | 测试: 1,539 | CI: 7 工作流 | 目标: 10 工具 | 覆盖率阈值: 90% | Python: &gt;=3.10<br>
+  Agent: 1,402 | 分类: 62 | 脚本: 34 (.py) + 18 (.sh) | 测试: 1,548 | CI: 7 工作流 | 目标: 11 工具 | 覆盖率阈值: 90% | Python: &gt;=3.10<br>
   架构: CI/CD -> 测试 -> 共享库 -> 工具脚本 -> Agent 内容 -> 集成目标 -> OMC 智能插件 -> 数据流 -> NEXUS 编排<br>
-  生成时间: 2026-10-30 11:00 UTC
+  生成时间: 2026-12-08 22:19 UTC
 </div>
 </body></html>

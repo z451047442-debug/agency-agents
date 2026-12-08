@@ -116,6 +116,31 @@ else
   echo "WARN jsonschema/Python not available; skipping schema validation" >&2
 fi
 
+# 5. Every renderable tool (a format that convert.py renders, i.e. not
+#    identity/roster/plugin) must exist in convert.py's CONVERTERS or aggregate
+#    set. check-tools otherwise never reads convert.py, so a tool added to
+#    tools.json + lib.sh + convert.sh but NOT to convert.py passes silently.
+if [[ -n "$PYBIN" ]]; then
+  if ! "$PYBIN" - "scripts" <<'PYEOF'
+import sys
+sys.path.insert(0, sys.argv[1])
+import convert
+renderable = set(convert.CONVERTERS) | {"aider", "windsurf", "hermes"}
+import json
+data = json.load(open("tools.json", encoding="utf-8"))
+non_render = {"identity", "aider-conventions", "windsurf-rules",
+              "hermes-router-plugin", "omc-plugin"}
+missing = [k for k, v in data["tools"].items()
+           if v.get("format") not in non_render and k not in renderable]
+if missing:
+    print(f"  convert.py cannot render: {', '.join(sorted(missing))}", file=sys.stderr)
+    sys.exit(1)
+PYEOF
+  then
+    fail "convert.py is missing a renderer for tool(s) listed in $JSON"
+  fi
+fi
+
 # --- result ----------------------------------------------------------------
 
 count="$(echo "$canon" | grep -c .)"

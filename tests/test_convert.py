@@ -22,6 +22,16 @@ convert = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(convert)
 import _shared.discovery as _shared_discovery
 
+
+def _load_install():
+    """Load scripts/install.py for cross-module invariant checks."""
+    ispec = importlib.util.spec_from_file_location(
+        "install", str(SCRIPTS_DIR / "install.py")
+    )
+    mod = importlib.util.module_from_spec(ispec)
+    ispec.loader.exec_module(mod)
+    return mod
+
 # Aliases
 get_field = convert.get_field
 get_frontmatter_text = convert.get_frontmatter_text
@@ -362,6 +372,25 @@ class TestConvertDsh:
         assert "dsh" in convert._PRIMARY_OUTPUT
         path = convert._PRIMARY_OUTPUT["dsh"]("_solution-reality-checker", Path("/x/dsh"))
         assert path == Path("/x/dsh") / "agency-solution-reality-checker" / "SKILL.md"
+
+    def test_dsh_dir_name_equals_install_slug(self):
+        # Invariant (verification #11): the converter's directory name and the
+        # installer's slug must be identical, else _find_source silently skips.
+        import json
+        agents = json.loads(
+            (Path(__file__).resolve().parent.parent / "AGENTS.json").read_text(encoding="utf-8")
+        )["agents"]
+        mod = _load_install()
+        cfg = {
+            "format": "dsh-skill", "slugFrom": "source", "slugPrefix": "agency-",
+        }
+        for a in agents:
+            conv = f"agency-{convert.dsh_skill_name(a['id'])}"
+            inst = mod._agent_slug(a, cfg)
+            assert conv == inst, a["id"]
+
+
+class TestConvertQwen:
     def test_creates_agent_file_without_tools(self, tmp_path):
         out_dir = tmp_path / "qwen"
         convert_qwen(AGENT_NAME, AGENT_DESC, AGENT_BODY, "test-agent", out_dir, "")

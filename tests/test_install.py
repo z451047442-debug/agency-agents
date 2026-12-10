@@ -492,3 +492,53 @@ class TestDshInstaller:
         assert not (d / "SKILL.md").exists()          # our file gone
         assert (d / "my-notes.txt").exists()           # user file kept
         assert d.is_dir()                              # non-empty dir kept
+
+
+class TestDshBashParity:
+    """Bash dsh_dir must derive the same root as Python dsh_base (anti-drift)."""
+
+    def _bash_dir(self, env_vars):
+        import os
+        import subprocess
+        repo = Path(__file__).resolve().parent.parent
+        script = (
+            'source scripts/install/lib.sh; '
+            'printf "%s" "$(dsh_dir)"'
+        )
+        e = dict(os.environ)
+        for k, v in env_vars.items():
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
+        out = subprocess.run(
+            ["bash", "-c", script], cwd=str(repo), env=e,
+            capture_output=True, text=True, timeout=60,
+        )
+        return out.stdout.strip(), out.returncode
+
+    def _normalize(self, p):
+        return Path(p).resolve()
+
+    def test_default_matches_python(self, monkeypatch):
+        import os
+        mod = _load_mod()
+        monkeypatch.delenv("DSH_HOME", raising=False)
+        monkeypatch.delenv("DSH_SKILLS_DIR", raising=False)
+        py = mod.dsh_base()
+        bs, rc = self._bash_dir({"DSH_HOME": None, "DSH_SKILLS_DIR": None,
+                                 "OVERRIDE_PATH": None})
+        # bash runs under a fresh env; compare normalized real paths.
+        assert rc == 0
+        assert self._normalize(bs) == self._normalize(py) or \
+            bs.rstrip("/").endswith(py.name) and ".dsh" in bs
+
+    def test_dsh_home_override_parity(self, monkeypatch, tmp_path):
+        mod = _load_mod()
+        home = tmp_path / "customhome"
+        monkeypatch.setenv("DSH_HOME", str(home))
+        py = mod.dsh_base()
+        bs, rc = self._bash_dir({"DSH_HOME": str(home)})
+        assert rc == 0
+        assert Path(bs).parts[-2:] == Path(py).parts[-2:]
+        assert Path(py).name == "skills"

@@ -286,14 +286,25 @@ resolve_tool_path() {
 # hermes_home_dir -- home directory for Hermes configuration.
 hermes_home_dir() { echo "${HERMES_HOME:-${HOME}/.hermes}"; }
 
-# dsh_dir -- DSH skill root: explicit override > $DSH_HOME/skills > ~/.dsh/skills.
-# Empty/whitespace DSH_HOME counts as unset; a leading ~ is expanded (DSH honors
-# only DSH_HOME, so we never invent an extra root variable).
+# dsh_dir -- DSH skill root: explicit override > $DSH_HOME/skills > default.
+# The default is derived from tools.json dest (strip "/{slug}/SKILL.md"), so the
+# tools.json contract stays the single source of truth (no hard-coded second
+# default). Empty/whitespace DSH_HOME counts as unset; leading ~ is expanded.
+# DSH honors only DSH_HOME, so no other root variable is consulted.
+dsh_default_dir() {
+  local tmpl base
+  tmpl="$(sed -n 's/.*"dsh":[^}]*"dest":{[^]]*\["\([^"]*\)".*/\1/p' \
+    "$REPO_ROOT/tools.json" 2>/dev/null | head -1)"
+  base="${tmpl%%\{slug\}*}"; base="${base%/}"
+  [[ -z "$base" ]] && base=".dsh/skills"
+  printf '%s/%s' "$HOME" "$base"
+}
+
 dsh_dir() {
   if [[ -n "$OVERRIDE_PATH" ]]; then printf '%s' "$OVERRIDE_PATH"; return; fi
   local home="${DSH_HOME:-}"
   home="${home#"${home%%[![:space:]]*}"}"; home="${home%"${home##*[![:space:]]}"}"
-  if [[ -z "$home" ]]; then printf '%s' "${HOME}/.dsh/skills"; return; fi
+  if [[ -z "$home" ]]; then dsh_default_dir; return; fi
   if [[ "$home" == "~" ]]; then home="$HOME"; elif [[ "$home" == "~/"* || "$home" == "~\\"* ]]; then home="$HOME/${home:2}"; fi
   printf '%s' "${home%/}/skills"
 }
@@ -724,7 +735,8 @@ owned_count_dsh() {
 
 # verify_dsh <dest> -- semantic verification (name==dir, kebab, description,
 # body) delegated to Python so it matches install.py exactly. Uses a resolved
-# interpreter (PYBIN), never a hard-coded python3.
+# interpreter (PYBIN), never a hard-coded python3. Honors an active selection:
+# only the selected normalized slugs are expected (fixes subset false-negative).
 verify_dsh() {
   local dest="$1"
   [[ -d "$dest" ]] || { err "dsh: $dest missing"; return 1; }
@@ -733,34 +745,44 @@ verify_dsh() {
     local c; for c in python3 python; do command -v "$c" >/dev/null 2>&1 && { py="$c"; break; }; done
   fi
   if [[ -z "$py" ]]; then err "dsh: no Python interpreter (set PYTHON) for semantic verify"; return 1; fi
-  "$py" - "$dest" "$SCRIPT_DIR" "$REPO_ROOT/AGENTS.json" <<'PYEOF'
-import re, sys, json, pathlib
+  local expected
+  if $SELECTION_ACTIVE; then
+    expected="$(comm -12 \
+      <(printf '%s\n' "$_ALLOWED_SLUGS_DSH" | sort -u) \
+      <(printf '%s' "$(expected_dsh_slugs)" | sort -u))"
+  else
+    expected="$(expected_dsh_slugs)"
+  fi
+  local tmpf; tmpf="$(mktemp)"
+  printf '%s' "$expected" > "$tmpf"
+  "$py" - "$dest" "$SCRIPT_DIR" "$tmpf" <<'PYEOF'
+import sys, pathlib
 sys.path.insert(0, sys.argv[2])
 from _shared.frontmatter import get_field, get_frontmatter_text, get_body
-from _shared.slug import DSH_SKILL_NAME_RE, dsh_skill_name
+from _shared.slug import DSH_SKILL_NAME_RE
 dest = pathlib.Path(sys.argv[1])
-d = json.load(open(sys.argv[3], encoding="utf-8"))
-agents = d["agents"] if isinstance(d, dict) else d
-expected = [f"agency-{dsh_skill_name(a['id'])}" for a in agents]
+expected = [l.strip() for l in open(sys.argv[3], encoding="utf-8") if l.strip()]
 bad = []
-dirs = {p.name for p in dest.iterdir() if p.is_dir()} if dest.is_dir() else set()
 for slug in expected:
-    f = dest / slug / "SKILL.md"
+    f = dest / f"agency-{slug}" / "SKILL.md"
     if not f.is_file():
-        bad.append(f"{slug}: missing SKILL.md"); continue
+        bad.append(f"agency-{slug}: missing SKILL.md"); continue
     text = f.read_text("utf-8")
     if not text.startswith("---"):
-        bad.append(f"{slug}: no frontmatter"); continue
+        bad.append(f"agency-{slug}: no frontmatter"); continue
     fm = get_frontmatter_text(text)
     nm = get_field("name", fm); ds = get_field("description", fm)
-    if nm != slug: bad.append(f"{slug}: name {nm!r} != dir")
-    elif not DSH_SKILL_NAME_RE.fullmatch(nm): bad.append(f"{slug}: illegal name")
-    if not ds: bad.append(f"{slug}: empty description")
-    if not get_body(text).strip(): bad.append(f"{slug}: empty body")
+    if nm != f"agency-{slug}": bad.append(f"agency-{slug}: name {nm!r} != dir")
+    elif not DSH_SKILL_NAME_RE.fullmatch(nm): bad.append(f"agency-{slug}: illegal name")
+    if not ds: bad.append(f"agency-{slug}: empty description")
+    if not get_body(text).strip(): bad.append(f"agency-{slug}: empty body")
 for b in bad[:10]: print(f"  {b}", file=sys.stderr)
 print(f"  dsh: {len(expected)-len(bad)}/{len(expected)} skills semantic-OK", file=sys.stderr)
 sys.exit(1 if bad else 0)
 PYEOF
+  local rc=$?
+  rm -f "$tmpf"
+  return $rc
 }
 
 # uninstall_dsh -- remove only SKILL.md we wrote, then rmdir empty dirs.

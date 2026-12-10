@@ -264,7 +264,7 @@ resolve_dest() {
     codex)       var="CODEX_AGENTS_DIR" ;;
     osaurus)     var="OSAURUS_SKILLS_DIR" ;;
     hermes)      var="HERMES_PLUGIN_DIR" ;;
-    dsh)         var="DSH_SKILLS_DIR" ;;
+    dsh)         var="" ;;
   esac
   if [[ -n "$var" && -n "${!var:-}" ]]; then printf '%s' "${!var}"; else printf '%s' "$def"; fi
 }
@@ -286,17 +286,29 @@ resolve_tool_path() {
 # hermes_home_dir -- home directory for Hermes configuration.
 hermes_home_dir() { echo "${HERMES_HOME:-${HOME}/.hermes}"; }
 
-# dsh_dir -- DSH skill root: explicit override > $DSH_HOME/skills > default.
-# The default is derived from tools.json dest (strip "/{slug}/SKILL.md"), so the
-# tools.json contract stays the single source of truth (no hard-coded second
-# default). Empty/whitespace DSH_HOME counts as unset; leading ~ is expanded.
-# DSH honors only DSH_HOME, so no other root variable is consulted.
+# dsh_default_dir [root] -- default DSH skill root derived from tools.json dest
+# (strip "/{slug}/SKILL.md"), so the tools.json contract stays the single source
+# of truth. Parsed with Python (the repo's canonical installer language) so it is
+# robust to JSON formatting; fails loudly if it cannot be derived rather than
+# silently installing somewhere DSH will not scan.
 dsh_default_dir() {
-  local tmpl base
-  tmpl="$(sed -n 's/.*"dsh":[^}]*"dest":{[^]]*\["\([^"]*\)".*/\1/p' \
-    "$REPO_ROOT/tools.json" 2>/dev/null | head -1)"
-  base="${tmpl%%\{slug\}*}"; base="${base%/}"
-  [[ -z "$base" ]] && base=".dsh/skills"
+  local root="${1:-$REPO_ROOT}"
+  local py="${PYTHON:-}"
+  if [[ -z "$py" ]]; then
+    local c; for c in python3 python; do command -v "$c" >/dev/null 2>&1 && { py="$c"; break; }; done
+  fi
+  if [[ -z "$py" ]]; then err "dsh: no Python interpreter to read tools.json dest"; return 1; fi
+  local base
+  base="$("$py" - "$root/tools.json" <<'PY'
+import json, sys
+try:
+    t = json.load(open(sys.argv[1], encoding="utf-8"))["tools"]["dsh"]["dest"]["user"][0]
+except Exception:
+    sys.exit(1)
+sys.stdout.write(t.split("{slug}")[0].rstrip("/"))
+PY
+)"
+  if [[ -z "$base" ]]; then err "dsh: cannot derive dest from $root/tools.json"; return 1; fi
   printf '%s/%s' "$HOME" "$base"
 }
 

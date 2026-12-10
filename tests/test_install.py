@@ -497,14 +497,10 @@ class TestDshInstaller:
 class TestDshBashParity:
     """Bash dsh_dir must derive the same root as Python dsh_base (anti-drift)."""
 
-    def _bash_dir(self, env_vars):
+    def _bash(self, script, env_vars):
         import os
         import subprocess
         repo = Path(__file__).resolve().parent.parent
-        script = (
-            'source scripts/install/lib.sh; '
-            'printf "%s" "$(dsh_dir)"'
-        )
         e = dict(os.environ)
         for k, v in env_vars.items():
             if v is None:
@@ -517,28 +513,58 @@ class TestDshBashParity:
         )
         return out.stdout.strip(), out.returncode
 
-    def _normalize(self, p):
-        return Path(p).resolve()
+    @staticmethod
+    def _canon(p):
+        """Canonicalize an MSYS (/c/...) or Windows (C:\\...) path for comparison."""
+        import os
+        s = str(p)
+        if len(s) >= 3 and s[0] == "/" and s[2] == "/" and s[1].isalpha():
+            s = s[1].upper() + ":" + s[2:]
+        return os.path.normcase(os.path.normpath(s))
 
     def test_default_matches_python(self, monkeypatch):
-        import os
         mod = _load_mod()
         monkeypatch.delenv("DSH_HOME", raising=False)
         monkeypatch.delenv("DSH_SKILLS_DIR", raising=False)
         py = mod.dsh_base()
-        bs, rc = self._bash_dir({"DSH_HOME": None, "DSH_SKILLS_DIR": None,
-                                 "OVERRIDE_PATH": None})
-        # bash runs under a fresh env; compare normalized real paths.
+        bs, rc = self._bash(
+            'source scripts/install/lib.sh; printf "%s" "$(dsh_dir)"',
+            {"DSH_HOME": None, "DSH_SKILLS_DIR": None, "OVERRIDE_PATH": None},
+        )
         assert rc == 0
-        assert self._normalize(bs) == self._normalize(py) or \
-            bs.rstrip("/").endswith(py.name) and ".dsh" in bs
+        assert self._canon(bs) == self._canon(py)   # strict, no suffix fallback
 
     def test_dsh_home_override_parity(self, monkeypatch, tmp_path):
         mod = _load_mod()
         home = tmp_path / "customhome"
         monkeypatch.setenv("DSH_HOME", str(home))
         py = mod.dsh_base()
-        bs, rc = self._bash_dir({"DSH_HOME": str(home)})
+        bs, rc = self._bash(
+            'source scripts/install/lib.sh; printf "%s" "$(dsh_dir)"',
+            {"DSH_HOME": str(home)},
+        )
         assert rc == 0
-        assert Path(bs).parts[-2:] == Path(py).parts[-2:]
+        assert self._canon(bs) == self._canon(py)
         assert Path(py).name == "skills"
+
+    def test_bash_derives_from_tools_json_dest(self, tmp_path):
+        # Anti-drift: changing the dest in tools.json must move the Bash default.
+        import json
+        src = Path(__file__).resolve().parent.parent / "tools.json"
+        data = json.loads(src.read_text(encoding="utf-8"))
+        data["tools"]["dsh"]["dest"]["user"] = [".custom/skills/{slug}/SKILL.md"]
+        (tmp_path / "tools.json").write_text(json.dumps(data), encoding="utf-8")
+        bs, rc = self._bash(
+            f'source scripts/install/lib.sh; printf "%s" "$(dsh_default_dir "{tmp_path.as_posix()}")"',
+            {"DSH_HOME": None},
+        )
+        assert rc == 0
+        assert bs.replace("\\", "/").endswith(".custom/skills")
+
+    def test_bash_fails_loud_without_dest(self, tmp_path):
+        (tmp_path / "tools.json").write_text('{"tools":{}}', encoding="utf-8")
+        _out, rc = self._bash(
+            f'source scripts/install/lib.sh; dsh_default_dir "{tmp_path.as_posix()}"',
+            {"DSH_HOME": None},
+        )
+        assert rc == 1

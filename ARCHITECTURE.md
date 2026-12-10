@@ -1,8 +1,8 @@
 # The Agency — System Architecture v2.2.6
 
-**1,402 AI Agent Personality Definitions · 62 Categories · 34 Tooling Scripts · 1,548 Tests · OMC Smart Plugin**
+**1,402 AI Agent Personality Definitions · 62 Categories · 34 Tooling Scripts · 1,555 Tests · OMC Smart Plugin**
 
-Generated: 2026-12-08 22:19 UTC
+Generated: 2026-12-10 14:15 UTC
 
 ---
 
@@ -20,12 +20,12 @@ Generated: 2026-12-08 22:19 UTC
 
 ---
 
-## Layer 1: Test Suite (47 modules, 1,548 tests)
+## Layer 1: Test Suite (48 modules, 1,555 tests)
 
 | Module (tests) | Module (tests) |
 |----------------|----------------|
 | test_score_agents.py (123) | test_suggest_nexus_roles.py (25) |
-| test_convert.py (102) | test_audit_security.py (24) |
+| test_convert.py (103) | test_audit_security.py (24) |
 | test_agent_lifecycle.py (80) | test_expand_thin_agents.py (21) |
 | test_nexus_orchestrator.py (79) | test_nexus_coverage.py (21) |
 | test_lint_agents.py (78) | test_batch_version.py (20) |
@@ -41,13 +41,13 @@ Generated: 2026-12-08 22:19 UTC
 | test_contribute.py (39) | test_scan_boilerplate.py (12) |
 | test_feedback.py (37) | test_install_remote.py (11) |
 | test_check_agent_originality.py (35) | test_quality_pipeline.py (10) |
-| test_shared.py (35) | test_batch_nexus_roles_gap.py (7) |
-| test_install.py (31) | test_integration_pipeline.py (7) |
+| test_install.py (35) | test_batch_nexus_roles_gap.py (7) |
+| test_shared.py (35) | test_integration_pipeline.py (7) |
 | test_add_comm_section.py (29) | test_build_agent_browser.py (4) |
 | test_build_architecture.py (28) | test_fix_crlf.py (4) |
 | test_clean.py (27) | test_agency_cli.py (2) |
-| test_rebalance_nexus_phases.py (26) | test_telemetry.py (1) |
-| test_shard_index.py (26) |  |
+| test_rebalance_nexus_phases.py (26) | test_check_tools.py (2) |
+| test_shard_index.py (26) | test_telemetry.py (1) |
 
 ---
 
@@ -330,10 +330,10 @@ Resources: `docs/nexus-strategy.md` | `docs/nexus-cycle.md` | `docs/playbooks/` 
 | Coverage threshold | 90% |
 | Agent files | 1,402 |
 | Tool scripts | 34 (.py) + 18 (.sh) |
-| Tests | 1,548 across 47 modules |
+| Tests | 1,555 across 48 modules |
 | CI workflows | 7 |
 | Integration targets | 11 |
 | OMC plugin artifacts | 4 |
 | NEXUS phases | 7 |
 
-Generated: 2026-12-08 22:19 UTC
+Generated: 2026-12-10 14:15 UTC

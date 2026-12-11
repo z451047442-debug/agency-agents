@@ -424,3 +424,147 @@ def test_remote_installer_accepts_solution_ids():
     spec.loader.exec_module(mod)
     assert mod.is_safe_agent_id("_solution-one")
     assert not mod.is_safe_agent_id("../evil")
+
+
+class TestDshInstaller:
+    """DSH: strict-kebab slugs, $DSH_HOME root, semantic verify, safe uninstall."""
+
+    _DSH_CFG = {
+        "kebab": "dsh",
+        "format": "dsh-skill",
+        "slugFrom": "source",
+        "slugPrefix": "agency-",
+        "installKind": "per-agent",
+        "scope": {"user": True},
+        "dest": {"user": [".dsh/skills/{slug}/SKILL.md"]},
+    }
+
+    def _skill_text(self, slug, desc="d", body="## Identity\nx\n"):
+        return f"---\nname: {slug}\ndescription: {desc}\n---\n{body}"
+
+    def test_agent_slug_normalizes_underscore_and_fails_closed(self, env):
+        mod, _repo = env
+        slug = mod._agent_slug({"_solution-x": 1, "id": "_solution-x"}, self._DSH_CFG)
+        assert slug == "agency-solution-x"
+        # A blank id cannot normalize -> ValueError (fail closed).
+        with pytest.raises(ValueError):
+            mod._agent_slug({"id": "___"}, self._DSH_CFG)
+
+    def test_dsh_base_prefers_dsh_home(self, env, monkeypatch):
+        mod, _repo = env
+        monkeypatch.setattr(mod, "get_tool_cfg", lambda _t: self._DSH_CFG)
+        monkeypatch.setattr(mod.Path, "home", classmethod(lambda cls: Path("/home/u")))
+        monkeypatch.delenv("DSH_HOME", raising=False)
+        assert mod.dsh_base() == Path("/home/u/.dsh/skills")
+        monkeypatch.setenv("DSH_HOME", "~/custom")
+        assert mod.dsh_base() == Path.home() / "custom" / "skills" or \
+            mod.dsh_base() == Path(mod.os.path.expanduser("~/custom")) / "skills"
+        monkeypatch.setenv("DSH_HOME", "   ")
+        assert mod.dsh_base() == Path("/home/u/.dsh/skills")
+
+    def test_verify_is_semantic_not_just_existence(self, env, monkeypatch, tmp_path):
+        mod, _repo = env
+        dest = tmp_path / "dshdest"
+        monkeypatch.setattr(mod, "get_tool_cfg", lambda _t: self._DSH_CFG)
+        monkeypatch.setattr(mod, "resolve_dest", lambda _t, _s: [(dest, "{slug}/SKILL.md")])
+        monkeypatch.setattr(mod, "_selected_agents", lambda d, a: [{"id": "one"}])
+        monkeypatch.setattr(mod, "dsh_base", lambda: dest)
+        d = dest / "agency-one"
+        d.mkdir(parents=True)
+        # Right name but broken content: name mismatch must FAIL.
+        (d / "SKILL.md").write_text("---\nname: WRONG\ndescription: d\n---\nbody\n", encoding="utf-8")
+        assert mod.verify_install("dsh", scope="user") is False
+        (d / "SKILL.md").write_text(self._skill_text("agency-one"), encoding="utf-8")
+        assert mod.verify_install("dsh", scope="user") is True
+
+    def test_uninstall_preserves_user_files(self, env, monkeypatch, tmp_path):
+        mod, _repo = env
+        dest = tmp_path / "skills"
+        monkeypatch.setattr(mod, "get_tool_cfg", lambda _t: self._DSH_CFG)
+        monkeypatch.setattr(mod, "resolve_dest", lambda _t, _s: [(dest, "{slug}/SKILL.md")])
+        monkeypatch.setattr(mod, "_selected_agents", lambda d, a: [{"id": "one"}])
+        d = dest / "agency-one"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(self._skill_text("agency-one"), encoding="utf-8")
+        (d / "my-notes.txt").write_text("mine", encoding="utf-8")
+        removed = mod.uninstall_tool("dsh", None, scope="user")
+        assert removed == 1
+        assert not (d / "SKILL.md").exists()          # our file gone
+        assert (d / "my-notes.txt").exists()           # user file kept
+        assert d.is_dir()                              # non-empty dir kept
+
+
+class TestDshBashParity:
+    """Bash dsh_dir must derive the same root as Python dsh_base (anti-drift)."""
+
+    def _bash(self, script, env_vars):
+        import os
+        import subprocess
+        repo = Path(__file__).resolve().parent.parent
+        e = dict(os.environ)
+        for k, v in env_vars.items():
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
+        out = subprocess.run(
+            ["bash", "-c", script], cwd=str(repo), env=e,
+            capture_output=True, text=True, timeout=60,
+        )
+        return out.stdout.strip(), out.returncode
+
+    @staticmethod
+    def _canon(p):
+        """Canonicalize an MSYS (/c/...) or Windows (C:\\...) path for comparison."""
+        import os
+        s = str(p)
+        if len(s) >= 3 and s[0] == "/" and s[2] == "/" and s[1].isalpha():
+            s = s[1].upper() + ":" + s[2:]
+        return os.path.normcase(os.path.normpath(s))
+
+    def test_default_matches_python(self, monkeypatch):
+        mod = _load_mod()
+        monkeypatch.delenv("DSH_HOME", raising=False)
+        monkeypatch.delenv("DSH_SKILLS_DIR", raising=False)
+        py = mod.dsh_base()
+        bs, rc = self._bash(
+            'source scripts/install/lib.sh; printf "%s" "$(dsh_dir)"',
+            {"DSH_HOME": None, "DSH_SKILLS_DIR": None, "OVERRIDE_PATH": None},
+        )
+        assert rc == 0
+        assert self._canon(bs) == self._canon(py)   # strict, no suffix fallback
+
+    def test_dsh_home_override_parity(self, monkeypatch, tmp_path):
+        mod = _load_mod()
+        home = tmp_path / "customhome"
+        monkeypatch.setenv("DSH_HOME", str(home))
+        py = mod.dsh_base()
+        bs, rc = self._bash(
+            'source scripts/install/lib.sh; printf "%s" "$(dsh_dir)"',
+            {"DSH_HOME": str(home)},
+        )
+        assert rc == 0
+        assert self._canon(bs) == self._canon(py)
+        assert Path(py).name == "skills"
+
+    def test_bash_derives_from_tools_json_dest(self, tmp_path):
+        # Anti-drift: changing the dest in tools.json must move the Bash default.
+        import json
+        src = Path(__file__).resolve().parent.parent / "tools.json"
+        data = json.loads(src.read_text(encoding="utf-8"))
+        data["tools"]["dsh"]["dest"]["user"] = [".custom/skills/{slug}/SKILL.md"]
+        (tmp_path / "tools.json").write_text(json.dumps(data), encoding="utf-8")
+        bs, rc = self._bash(
+            f'source scripts/install/lib.sh; printf "%s" "$(dsh_default_dir "{tmp_path.as_posix()}")"',
+            {"DSH_HOME": None},
+        )
+        assert rc == 0
+        assert bs.replace("\\", "/").endswith(".custom/skills")
+
+    def test_bash_fails_loud_without_dest(self, tmp_path):
+        (tmp_path / "tools.json").write_text('{"tools":{}}', encoding="utf-8")
+        _out, rc = self._bash(
+            f'source scripts/install/lib.sh; dsh_default_dir "{tmp_path.as_posix()}"',
+            {"DSH_HOME": None},
+        )
+        assert rc == 1

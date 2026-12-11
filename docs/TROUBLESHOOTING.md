@@ -64,6 +64,11 @@ The installer auto-detects tools by checking config directories. If detection fa
    ```
 3. Check `tools.json` for the expected install directory
 
+> **DeepSeek Harness (`dsh`):** skills install to `~/.dsh/skills`, or to
+> `$DSH_HOME/skills` when `DSH_HOME` is set. DSH honors only `DSH_HOME`; if you
+> point DSH at a custom config path, set `DSH_HOME` to match or the installed
+> skills will not be discovered.
+
 ### Symlink doesn't work on Windows
 
 The `--link` flag creates symlinks. On Windows this requires:

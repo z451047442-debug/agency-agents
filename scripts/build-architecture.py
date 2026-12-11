@@ -253,6 +253,7 @@ def collect_integration_targets() -> list[dict]:
             "convert_openclaw": ("OpenClaw", ".md"),
             "convert_qwen": ("Qwen", ".md"),
             "convert_osaurus": ("Osaurus", ".md"),
+            "convert_dsh": ("DeepSeek Harness", "SKILL.md"),
         }
         for func, (tool, fmt) in tool_map.items():
             if func in text:

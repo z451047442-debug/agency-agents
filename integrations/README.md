@@ -19,6 +19,7 @@ supported agentic coding tools.
 - **[Codex](#codex)** — `.toml` custom agents in `codex/`
 - **Osaurus** -- `SKILL.md` skills generated in `osaurus/`
 - **[Hermes](hermes/README.md)** -- lazy-router plugin generated in `hermes/`
+- **DeepSeek Harness** -- `agency-<id>/SKILL.md` skills for `~/.dsh/skills/` (see [dsh/README.md](dsh/README.md))
 
 ## Quick Install
 

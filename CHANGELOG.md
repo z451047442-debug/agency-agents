@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.3.0](https://github.com/z451047442-debug/agency-agents/compare/v2.2.6...v2.3.0) (2026-12-13)
+
+
+### Added
+
+* **dsh:** Bash 安装器支持 DSH（含语义 verify 与安全卸载） ([284360c](https://github.com/z451047442-debug/agency-agents/commit/284360cd62c56d6ac6f870fc95e0a6b558068e1d))
+* **dsh:** convert.py 新增 DSH skill 转换器与分层 ([a7ef0ac](https://github.com/z451047442-debug/agency-agents/commit/a7ef0ac70d70673edb93eb917f915c85d8e7229a))
+* **dsh:** install.py 支持 DSH 语义校验与安全卸载 ([60d29a1](https://github.com/z451047442-debug/agency-agents/commit/60d29a1a6ef2b6e0027848203f1d87790b415859))
+* **dsh:** 文档、构建与 check-tools 渲染器断言 ([9f5fadf](https://github.com/z451047442-debug/agency-agents/commit/9f5fadff9dd14742bfe4f59ce9386dc3f2333033))
+* **dsh:** 注册 DSH 工具契约与共享 slug 规范化 ([cc654b5](https://github.com/z451047442-debug/agency-agents/commit/cc654b5e1f51d0650cc94ed0a9ce576270713014))
+
+
+### Fixed
+
+* **dsh:** 修复 Bash 根目录派生与 ARCHITECTURE 再生成 ([70d35ff](https://github.com/z451047442-debug/agency-agents/commit/70d35ff959b279619c98e2ec63a8f65f6b92a6a8))
+* **dsh:** 补不变量/路径回归测试并修子集 verify 假阴性 ([c3f0cc4](https://github.com/z451047442-debug/agency-agents/commit/c3f0cc434446c272ef02e7d2ae7187263335c246))
+
+
+### Changed
+
+* DSH Skills 集成（7 提交） ([83a57df](https://github.com/z451047442-debug/agency-agents/commit/83a57df17a52103875cfedd6c8d7487ce5607b77))
+* fail closed when schema validation is unavailable ([e2b4d46](https://github.com/z451047442-debug/agency-agents/commit/e2b4d469efe7049c6995fd74e5c3e38d7c70ab89))
+* harden installers, validation gates, and generated docs ([d30d901](https://github.com/z451047442-debug/agency-agents/commit/d30d901b35969f62e155194a14f6755e197def2a))
+
+
+### Documentation
+
+* **dsh:** 补充自动化验证与 headless 凭据说明 ([449a424](https://github.com/z451047442-debug/agency-agents/commit/449a42493c8eea06b3eedb8aee6436ca79db2d6c))
+
 ## [2.2.6] — 2026-10-29 — Windows Incremental Conversion Fix
 
 ### Fixed

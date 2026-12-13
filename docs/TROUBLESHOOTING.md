@@ -69,6 +69,22 @@ The installer auto-detects tools by checking config directories. If detection fa
 > point DSH at a custom config path, set `DSH_HOME` to match or the installed
 > skills will not be discovered.
 
+### DeepSeek Harness: skills not discovered or headless `MISSING_CREDENTIAL`
+
+1. Confirm the install root matches DSH: `<DSH_HOME>/skills` (default
+   `~/.dsh/skills`). DSH scans only direct children (`<name>/SKILL.md`).
+2. `dsh headless` **ignores the credential store written by the GUI**. Supply
+   `DEEPSEEK_API_KEY` through the launch environment, `<cwd>/.env`, or
+   `$DSH_HOME/.env`, or drive the `sdk` profile over stdio JSON-RPC and
+   initialize with `provider: "deepseek-account"` to reuse a GUI sign-in.
+3. Skills that fail validation are skipped with
+   `skill file ... ignored: invalid skill name "<name>"` (or an invalid
+   frontmatter warning). Names must be strict kebab-case and `description` is
+   required.
+4. On Windows Git Bash, a literal leading `/agency-...` argument or exported
+   value is rewritten to `C:/Program Files/Git/...`. Read the prompt from a file
+   or set `MSYS_NO_PATHCONV=1` when scripting a `/agency-` invocation test.
+
 ### Symlink doesn't work on Windows
 
 The `--link` flag creates symlinks. On Windows this requires:

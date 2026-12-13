@@ -30,6 +30,33 @@ reads only `DSH_HOME`; no other root variable is honored).
   and is reachable only by typing `/agency-<id>` — e.g.
   `/agency-engineering-frontend-developer`.
 
+## Automated verification
+
+Deterministic checks (no model required) — point DSH's own skill provider at an
+installed tree and confirm it reports every skill as valid:
+
+- 1402 discovered candidates, 1402 distinct `name`s, `complete: true`
+- 297 model-invocable (core divisions), 1402 user-invocable
+- 0 illegal kebab names and 0 `ignored: invalid skill name` warnings
+- loading a core and a long-tail skill returns a non-empty body whose `name`
+  matches its directory
+
+Live model checks:
+
+- `dsh headless` **ignores credentials saved by the GUI** and needs
+  `DEEPSEEK_API_KEY` from the launch environment, `<cwd>/.env`, or
+  `$DSH_HOME/.env`. To reuse a GUI sign-in instead, drive the `sdk` profile over
+  stdio JSON-RPC and initialize with `provider: "deepseek-account"`,
+  `model: "deepseek-flash"` (web/sdk keep saved credentials first).
+- Expected behavior: the first request carries a 297-entry catalog; a
+  domain-specific task makes the model call `skill` with an `agency-*` name; a
+  leading `/agency-<id>` (including long-tail skills absent from the catalog)
+  produces a `skill-invocation` user message containing `<skill_content>` and
+  makes no `skill` tool call.
+- Git Bash on Windows rewrites a leading `/agency-...` argument or environment
+  value into `C:/Program Files/Git/...`. Read the prompt from a file or set
+  `MSYS_NO_PATHCONV=1` when scripting the check.
+
 ## Known limitations
 
 - **Catalog cost**: model-invocable skills are injected as a persistent user-role
